@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>UnityWebXR</title>
+    <meta name="description" content="Unity 6 WebAR Experience">
+    <link rel="icon" type="image/svg+xml" href="TemplateData/favicon.svg">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <div id="unity-container">
+      <div id="unity-canvas-container">
+        <canvas id="unity-canvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Replaceable Loading Screen (customize logo, text, and colors in TemplateData/) -->
+    <div id="webar-loading" class="webar-screen" role="status" aria-live="polite">
+      <div class="webar-card">
+        <img class="webar-logo" src="TemplateData/logo.svg" alt="Logo">
+        <h1 class="webar-title">UnityWebXR</h1>
+        <p class="webar-subtitle">Loading AR experience...</p>
+        <div class="webar-progress-track">
+          <div id="webar-progress-fill" class="webar-progress-fill"></div>
+        </div>
+        <p id="webar-progress-text" class="webar-progress-label">0%</p>
+      </div>
+    </div>
+
+    <!-- Clean Pre-AR & Post-AR Landing Screen (only Start AR button; Unity UI is hidden outside AR) -->
+    <div id="webar-landing" class="webar-screen is-hidden">
+      <div class="webar-card">
+        <img class="webar-logo" src="TemplateData/logo.svg" alt="Logo">
+        <h1 class="webar-title">UnityWebXR</h1>
+        <p class="webar-subtitle">Point your camera at a flat surface to place and interact with 3D objects.</p>
+        <button id="enterar" class="webar-start-btn" type="button" disabled>Start AR</button>
+        <p id="webar-unsupported" class="webar-notice">WebXR AR is not supported on this browser. Please open this page in Chrome on an ARCore-compatible Android device.</p>
+      </div>
+    </div>
+
+    <script>
+      // WebXR spec expects premultiplied alpha for XRWebGLLayer compositing on Android Chrome.
+      (function () {
+        var origGetCtx = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+          if ((type === 'webgl2' || type === 'webgl') && attrs) {
+            attrs = Object.assign({}, attrs, { premultipliedAlpha: true });
+          }
+          return origGetCtx.call(this, type, attrs);
+        };
+
+        // Hide the landing overlay whenever an immersive-ar session is active and restore it on exit.
+        if (navigator.xr && navigator.xr.requestSession) {
+          var origRequestSession = navigator.xr.requestSession.bind(navigator.xr);
+          navigator.xr.requestSession = function (mode, options) {
+            return origRequestSession(mode, options).then(function (session) {
+              var landing = document.getElementById('webar-landing');
+              if (mode === 'immersive-ar' && landing) {
+                landing.classList.add('is-hidden');
+                session.addEventListener('end', function () {
+                  landing.classList.remove('is-hidden');
+                });
+              }
+              return session;
+            });
+          };
+        }
+      })();
+    </script>
+
+    <script>
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/WebBuilds.loader.js";
+      var config = {
+        dataUrl: buildUrl + "/WebBuilds.data.unityweb",
+        frameworkUrl: buildUrl + "/WebBuilds.framework.js.unityweb",
+        codeUrl: buildUrl + "/WebBuilds.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "DefaultCompany",
+        productName: "UnityWebXR",
+        productVersion: "0.1.0",
+      };
+
+      var canvas = document.getElementById("unity-canvas");
+      var loadingScreen = document.getElementById("webar-loading");
+      var landingScreen = document.getElementById("webar-landing");
+      var progressFill = document.getElementById("webar-progress-fill");
+      var progressText = document.getElementById("webar-progress-text");
+      var startARButton = document.getElementById("enterar");
+      var unsupportedNotice = document.getElementById("webar-unsupported");
+      var unityInstance = null;
+      var arSupported = null;
+      
+
+
+      function updateARButtonState() {
+        if (!unityInstance) return;
+        if (arSupported === true) {
+          startARButton.disabled = false;
+          unsupportedNotice.classList.remove("is-visible");
+        } else if (arSupported === false) {
+          startARButton.disabled = true;
+          unsupportedNotice.classList.add("is-visible");
+        }
+      }
+
+      document.addEventListener("onARSupportedCheck", function (event) {
+        arSupported = !!(event && event.detail && event.detail.supported);
+        updateARButtonState();
+      }, false);
+
+      startARButton.addEventListener("click", function () {
+        if (unityInstance && unityInstance.Module && unityInstance.Module.WebXR) {
+          unityInstance.Module.WebXR.toggleAR();
+        }
+      }, false);
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var pct = Math.round(progress * 100);
+          progressFill.style.width = pct + "%";
+          progressText.textContent = pct + "%";
+        }).then(function (instance) {
+          unityInstance = instance;
+          loadingScreen.classList.add("is-hidden");
+          landingScreen.classList.remove("is-hidden");
+          updateARButtonState();
+        }).catch(function (message) {
+          progressText.textContent = "Failed to load: " + message;
+        });
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
