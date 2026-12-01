@@ -38,11 +38,23 @@ body {
   -webkit-user-select: none;
 }
 
+/* iOS Safari SLAM live camera canvas (sits behind Unity's transparent WebGL canvas) */
+#webar-camerafeed {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  display: none;
+  background: #000000;
+}
+
 #unity-container {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 2;
 }
 
 #unity-canvas-container,
@@ -51,6 +63,18 @@ body {
   height: 100%;
   display: block;
   background: var(--webar-bg);
+}
+
+/* During iOS Safari SLAM AR, reveal the live camera canvas behind Unity */
+body.webar-external-ar,
+body.webar-external-ar #unity-container,
+body.webar-external-ar #unity-canvas-container,
+body.webar-external-ar #unity-canvas {
+  background: transparent !important;
+}
+
+body.webar-external-ar #webar-camerafeed {
+  display: block;
 }
 
 /* Shared fullscreen overlay used for Loading and Start AR screens */

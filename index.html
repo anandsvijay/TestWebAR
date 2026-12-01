@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- This product includes the XR Engine software developed by Niantic Spatial, Inc. Copyright © 2026 Niantic Spatial, Inc. All rights reserved. License: https://github.com/8thwall/engine/blob/main/LICENSE -->
 <html lang="en-us">
   <head>
     <meta charset="utf-8">
@@ -10,6 +11,9 @@
     <link rel="stylesheet" href="TemplateData/style.css">
   </head>
   <body>
+    <!-- Live camera feed canvas used on iOS Safari (8th Wall free SLAM fallback); hidden on Android WebXR -->
+    <canvas id="webar-camerafeed"></canvas>
+
     <div id="unity-container">
       <div id="unity-canvas-container">
         <canvas id="unity-canvas"></canvas>
@@ -36,22 +40,23 @@
         <h1 class="webar-title">UnityWebXR</h1>
         <p class="webar-subtitle">Point your camera at a flat surface to place and interact with 3D objects.</p>
         <button id="enterar" class="webar-start-btn" type="button" disabled>Start AR</button>
-        <p id="webar-unsupported" class="webar-notice">WebXR AR is not supported on this browser. Please open this page in Chrome on an ARCore-compatible Android device.</p>
+        <p id="webar-unsupported" class="webar-notice">WebAR is not supported on this browser. Please open this page on an Android (Chrome) or iOS 16.4+ (Safari) phone.</p>
       </div>
     </div>
 
     <script>
-      // WebXR spec expects premultiplied alpha for XRWebGLLayer compositing on Android Chrome.
+      // WebXR spec expects premultiplied alpha for XRWebGLLayer compositing on Android Chrome,
+      // and alpha: true allows Unity's canvas to composite transparently over #webar-camerafeed on iOS Safari.
       (function () {
         var origGetCtx = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function (type, attrs) {
-          if ((type === 'webgl2' || type === 'webgl') && attrs) {
-            attrs = Object.assign({}, attrs, { premultipliedAlpha: true });
+          if (this && this.id === 'unity-canvas' && (type === 'webgl2' || type === 'webgl')) {
+            attrs = Object.assign({}, attrs || {}, { alpha: true, premultipliedAlpha: true });
           }
           return origGetCtx.call(this, type, attrs);
         };
 
-        // Hide the landing overlay whenever an immersive-ar session is active and restore it on exit.
+        // Hide the landing overlay whenever a native WebXR immersive-ar session is active and restore it on exit.
         if (navigator.xr && navigator.xr.requestSession) {
           var origRequestSession = navigator.xr.requestSession.bind(navigator.xr);
           navigator.xr.requestSession = function (mode, options) {
@@ -64,6 +69,13 @@
                 });
               }
               return session;
+            }).catch(function (err) {
+              var notice = document.getElementById('webar-unsupported');
+              if (notice) {
+                notice.textContent = 'Could not start WebXR AR: ' + ((err && err.message) || err);
+                notice.classList.add('is-visible');
+              }
+              throw err;
             });
           };
         }
@@ -83,7 +95,12 @@
         productVersion: "0.1.0",
       };
 
+      var IOS_SLAM_ENABLED = "true" !== "false";
+      var IOS_SLAM_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js";
+      var START_BTN_LABEL = "Start AR";
+
       var canvas = document.getElementById("unity-canvas");
+      var cameraCanvas = document.getElementById("webar-camerafeed");
       var loadingScreen = document.getElementById("webar-loading");
       var landingScreen = document.getElementById("webar-landing");
       var progressFill = document.getElementById("webar-progress-fill");
@@ -91,29 +108,242 @@
       var startARButton = document.getElementById("enterar");
       var unsupportedNotice = document.getElementById("webar-unsupported");
       var unityInstance = null;
-      var arSupported = null;
+      var nativeWebXRARSupported = null;
+      var slamScriptPromise = null;
+      var slamRunning = false;
       
 
 
+      function isIOSOrMobileCameraBrowser() {
+        var ua = navigator.userAgent || "";
+        var isIOS = /iP(hone|ad|od)/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        var isMobile = isIOS || /Android|Mobile/i.test(ua);
+        var hasCameraApi = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
+        return IOS_SLAM_ENABLED && isMobile && hasCameraApi;
+      }
+
+      function useExternalSlamFallback() {
+        return nativeWebXRARSupported !== true && isIOSOrMobileCameraBrowser();
+      }
+
+      function showNotice(msg) {
+        if (!unsupportedNotice) return;
+        if (msg) unsupportedNotice.textContent = msg;
+        unsupportedNotice.classList.add("is-visible");
+      }
+
+      function hideNotice() {
+        if (unsupportedNotice) unsupportedNotice.classList.remove("is-visible");
+      }
+
       function updateARButtonState() {
         if (!unityInstance) return;
-        if (arSupported === true) {
+        if (nativeWebXRARSupported === true) {
           startARButton.disabled = false;
-          unsupportedNotice.classList.remove("is-visible");
-        } else if (arSupported === false) {
-          startARButton.disabled = true;
-          unsupportedNotice.classList.add("is-visible");
+          startARButton.textContent = START_BTN_LABEL;
+          hideNotice();
+        } else if (nativeWebXRARSupported === false) {
+          if (isIOSOrMobileCameraBrowser()) {
+            startARButton.disabled = false;
+            startARButton.textContent = START_BTN_LABEL;
+            hideNotice();
+          } else {
+            startARButton.disabled = true;
+            showNotice();
+          }
         }
       }
 
+      function syncCameraCanvasSize() {
+        if (!cameraCanvas) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = Math.max(1, Math.round(window.innerWidth * dpr));
+        var h = Math.max(1, Math.round(window.innerHeight * dpr));
+        if (cameraCanvas.width !== w || cameraCanvas.height !== h) {
+          cameraCanvas.width = w;
+          cameraCanvas.height = h;
+        }
+      }
+
+      window.addEventListener("resize", function () {
+        if (slamRunning) syncCameraCanvasSize();
+      });
+
+      function loadSlamEngine() {
+        if (window.XR8) return Promise.resolve(window.XR8);
+        if (slamScriptPromise) return slamScriptPromise;
+
+        slamScriptPromise = new Promise(function (resolve, reject) {
+          var resolved = false;
+          function onReady() {
+            if (resolved) return;
+            if (window.XR8) {
+              resolved = true;
+              window.removeEventListener("xrloaded", onReady);
+              resolve(window.XR8);
+            }
+          }
+          window.addEventListener("xrloaded", onReady);
+
+          var s = document.createElement("script");
+          s.src = IOS_SLAM_SCRIPT_URL;
+          s.async = true;
+          s.crossOrigin = "anonymous";
+          s.setAttribute("data-preload-chunks", "slam");
+          s.onload = function () {
+            if (window.XR8) onReady();
+          };
+          s.onerror = function () {
+            if (!resolved) {
+              slamScriptPromise = null;
+              reject(new Error("Failed to load iOS SLAM engine script."));
+            }
+          };
+          document.head.appendChild(s);
+        });
+        return slamScriptPromise;
+      }
+
+      function stopExternalSlamAR() {
+        slamRunning = false;
+        try {
+          if (window.XR8) {
+            window.XR8.stop();
+            if (typeof window.XR8.clearCameraPipelineModules === "function") {
+              window.XR8.clearCameraPipelineModules();
+            }
+          }
+        } catch (e) {}
+
+        var ext = unityInstance && unityInstance.Module && unityInstance.Module.WebARExternal;
+        if (ext && typeof ext.setActive === "function") {
+          ext.setActive(false);
+        }
+
+        document.body.classList.remove("webar-external-ar");
+        landingScreen.classList.remove("is-hidden");
+        startARButton.disabled = false;
+        startARButton.textContent = START_BTN_LABEL;
+      }
+
+      function startExternalSlamAR() {
+        if (slamRunning) return;
+        hideNotice();
+        startARButton.disabled = true;
+        startARButton.textContent = "Starting AR...";
+
+        // Request iOS 13+ IMU motion permissions synchronously inside the user tap gesture
+        var permPromises = [];
+        try {
+          if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+            permPromises.push(DeviceOrientationEvent.requestPermission().catch(function () { return "denied"; }));
+          }
+          if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+            permPromises.push(DeviceMotionEvent.requestPermission().catch(function () { return "denied"; }));
+          }
+        } catch (e) {}
+
+        Promise.all(permPromises).then(function () {
+          return loadSlamEngine();
+        }).then(function (XR8) {
+          var ext = unityInstance && unityInstance.Module && unityInstance.Module.WebARExternal;
+          if (!ext || typeof ext.writeFrame !== "function") {
+            throw new Error("Unity ExternalARTrackingBridge is not initialized in this scene.");
+          }
+          ext.stop = stopExternalSlamAR;
+
+          syncCameraCanvasSize();
+          document.body.classList.add("webar-external-ar");
+
+          if (typeof XR8.clearCameraPipelineModules === "function") {
+            XR8.clearCameraPipelineModules();
+          }
+
+          if (XR8.XrController && typeof XR8.XrController.configure === "function") {
+            XR8.XrController.configure({ disableWorldTracking: false });
+          }
+
+          var unityBridgeModule = {
+            name: "meridian-unity-webar-bridge",
+            onStart: function () {
+              slamRunning = true;
+              syncCameraCanvasSize();
+              if (XR8.XrController && typeof XR8.XrController.updateCameraProjectionMatrix === "function") {
+                XR8.XrController.updateCameraProjectionMatrix({
+                  origin: { x: 0, y: 1.4, z: 0 },
+                  facing: { w: 1, x: 0, y: 0, z: 0 },
+                  nearClip: 0.05,
+                  farClip: 100
+                });
+              }
+              ext.setActive(true);
+              landingScreen.classList.add("is-hidden");
+            },
+            onUpdate: function (args) {
+              if (!slamRunning || !args || !args.processCpuResult) return;
+              var reality = args.processCpuResult.reality;
+              if (!reality) return;
+
+              var hitValid = false;
+              var hitPos = null;
+              var hitRot = null;
+
+              if (XR8.XrController && typeof XR8.XrController.hitTest === "function") {
+                var hits = XR8.XrController.hitTest(0.5, 0.5, ["DETECTED_SURFACE", "ESTIMATED_SURFACE"]);
+                if (!hits || hits.length === 0) {
+                  hits = XR8.XrController.hitTest(0.5, 0.5, ["FEATURE_POINT"]);
+                }
+                if (hits && hits.length > 0 && hits[0].position) {
+                  hitValid = true;
+                  hitPos = hits[0].position;
+                  hitRot = hits[0].rotation || { x: 0, y: 0, z: 0, w: 1 };
+                }
+              }
+
+              ext.writeFrame(
+                reality.intrinsics,
+                reality.position,
+                reality.rotation,
+                hitValid,
+                hitPos,
+                hitRot,
+                true
+              );
+            },
+            onException: function (error) {
+              stopExternalSlamAR();
+              showNotice("Could not start iOS AR camera: " + ((error && error.message) || error));
+            }
+          };
+
+          XR8.addCameraPipelineModules([
+            XR8.GlTextureRenderer.pipelineModule(),
+            XR8.XrController.pipelineModule(),
+            unityBridgeModule
+          ]);
+
+          var runConfig = { canvas: cameraCanvas };
+          if (XR8.XrConfig && typeof XR8.XrConfig.device === "function") {
+            runConfig.allowedDevices = XR8.XrConfig.device().ANY;
+          }
+          XR8.run(runConfig);
+        }).catch(function (err) {
+          stopExternalSlamAR();
+          showNotice("Could not start iOS AR: " + ((err && err.message) || err));
+        });
+      }
+
       document.addEventListener("onARSupportedCheck", function (event) {
-        arSupported = !!(event && event.detail && event.detail.supported);
+        nativeWebXRARSupported = !!(event && event.detail && event.detail.supported);
         updateARButtonState();
       }, false);
 
       startARButton.addEventListener("click", function () {
-        if (unityInstance && unityInstance.Module && unityInstance.Module.WebXR) {
+        if (!unityInstance) return;
+        if (nativeWebXRARSupported === true && unityInstance.Module && unityInstance.Module.WebXR) {
           unityInstance.Module.WebXR.toggleAR();
+        } else if (useExternalSlamFallback()) {
+          startExternalSlamAR();
         }
       }, false);
 
@@ -128,6 +358,12 @@
           unityInstance = instance;
           loadingScreen.classList.add("is-hidden");
           landingScreen.classList.remove("is-hidden");
+
+          // If onARSupportedCheck hasn't fired yet on a non-WebXR mobile browser (e.g. iOS Safari),
+          // enable the fallback button immediately after a brief check.
+          if (nativeWebXRARSupported === null && typeof navigator.xr === "undefined") {
+            nativeWebXRARSupported = false;
+          }
           updateARButtonState();
         }).catch(function (message) {
           progressText.textContent = "Failed to load: " + message;
