@@ -63,6 +63,8 @@ body {
   height: 100%;
   display: block;
   background: var(--webar-bg);
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 /* During iOS Safari SLAM AR, reveal the live camera canvas behind Unity */
