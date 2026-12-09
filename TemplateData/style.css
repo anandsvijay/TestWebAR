@@ -1,22 +1,21 @@
 /* ==========================================================================
-   Unity 6 WebAR Template Theme
-   Customize colors, fonts, or background image here.
-   Replace TemplateData/logo.svg (or update <img class="webar-logo"> in index.html)
-   to brand the loading and Start AR screens.
+   Meridian Atelier — Luxury Spatial WebAR Theme
+   Obsidian Frosted Glass + Brushed Champagne Gold
    ========================================================================== */
 :root {
-  --webar-bg: #0b1120;
-  --webar-bg-image: none; /* e.g. url('background.jpg') */
-  --webar-card-bg: rgba(15, 23, 42, 0.84);
-  --webar-card-border: rgba(148, 163, 184, 0.18);
-  --webar-accent: #06b6d4;
-  --webar-accent-hover: #22d3ee;
-  --webar-button-text: #041019;
-  --webar-text: #f8fafc;
-  --webar-muted: #94a3b8;
-  --webar-bar-track: rgba(148, 163, 184, 0.22);
-  --webar-radius: 20px;
-  --webar-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --webar-bg: #07090d;
+  --webar-bg-image: radial-gradient(circle at 50% 18%, rgba(216, 185, 130, 0.14), transparent 52%),
+                    radial-gradient(circle at 82% 85%, rgba(165, 131, 75, 0.08), transparent 46%);
+  --webar-card-bg: linear-gradient(180deg, rgba(24, 28, 38, 0.72), rgba(10, 12, 18, 0.88));
+  --webar-card-border: rgba(216, 185, 130, 0.34);
+  --webar-accent: #e6cfa3;
+  --webar-accent-hover: #c5a163;
+  --webar-button-text: #0a0c12;
+  --webar-text: #f7f4ee;
+  --webar-muted: #b3aca0;
+  --webar-bar-track: rgba(255, 255, 255, 0.09);
+  --webar-radius: 26px;
+  --webar-font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 * {
@@ -92,7 +91,7 @@ body.webar-external-ar #webar-camerafeed {
   background-image: var(--webar-bg-image);
   background-size: cover;
   background-position: center;
-  transition: opacity 0.25s ease, visibility 0.25s ease;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
 }
 
 .webar-screen.is-hidden {
@@ -103,82 +102,87 @@ body.webar-external-ar #webar-camerafeed {
 
 .webar-card {
   width: 100%;
-  max-width: 360px;
-  padding: 32px 26px;
+  max-width: 376px;
+  padding: 38px 30px 34px;
   border-radius: var(--webar-radius);
   background: var(--webar-card-bg);
   border: 1px solid var(--webar-card-border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
   text-align: center;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 250, 240, 0.14);
 }
 
 .webar-logo {
-  width: 84px;
-  height: 84px;
+  width: 88px;
+  height: 88px;
   object-fit: contain;
-  margin: 0 auto 18px;
+  margin: 0 auto 20px;
   display: block;
+  filter: drop-shadow(0 8px 24px rgba(216, 185, 130, 0.24));
 }
 
 .webar-title {
-  margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin: 0 0 10px;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
   color: var(--webar-text);
 }
 
 .webar-subtitle {
-  margin: 0 0 24px;
-  font-size: 14px;
-  line-height: 1.5;
+  margin: 0 0 28px;
+  font-size: 13.5px;
+  line-height: 1.6;
   color: var(--webar-muted);
 }
 
-/* Replaceable loading bar */
+/* Luxury champagne loading bar */
 .webar-progress-track {
   width: 100%;
-  height: 8px;
+  height: 4px;
   border-radius: 999px;
   background: var(--webar-bar-track);
   overflow: hidden;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .webar-progress-fill {
   width: 0%;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--webar-accent), var(--webar-accent-hover));
+  background: linear-gradient(90deg, #b89457, #f0dcba, #d8b982);
   transition: width 0.15s ease-out;
 }
 
 .webar-progress-label {
   margin: 0;
-  font-size: 13px;
-  color: var(--webar-muted);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d8b982;
 }
 
-/* Primary Start AR Button */
+/* Primary Start AR Button — Brushed Champagne Gold */
 .webar-start-btn {
   appearance: none;
   -webkit-appearance: none;
-  border: 0;
+  border: 1px solid rgba(255, 248, 232, 0.35);
   width: 100%;
-  height: 52px;
+  height: 54px;
   padding: 0 28px;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--webar-accent), var(--webar-accent-hover));
+  background: linear-gradient(180deg, var(--webar-accent), var(--webar-accent-hover));
   color: var(--webar-button-text);
   font-family: var(--webar-font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   cursor: pointer;
-  box-shadow: 0 10px 24px rgba(6, 182, 212, 0.35);
-  transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 12px 30px rgba(216, 185, 130, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.14s ease, opacity 0.15s ease, box-shadow 0.15s ease;
 }
 
 .webar-start-btn:active:not(:disabled) {
@@ -186,16 +190,16 @@ body.webar-external-ar #webar-camerafeed {
 }
 
 .webar-start-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
   box-shadow: none;
 }
 
 .webar-notice {
-  margin: 14px 0 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: #fbbf24;
+  margin: 16px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #e6cfa3;
   display: none;
 }
 
